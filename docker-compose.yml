@@ -1,0 +1,113 @@
+networks:
+  app_network:
+    driver: bridge
+
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    hostname: rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_NODE_IP_ADDRESS: 0.0.0.0
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"] 
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  service1:
+    build: ./flight-booking-service
+    volumes:
+      - ./flight-booking-service:/app
+      - /app/node_modules
+    ports:
+      - "4000:4000"
+    env_file:
+      - ./flight-booking-service/.env  
+    environment:
+      SERVICE_API_URL: http://service2:3000
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mysql:
+        condition: service_started
+    networks:
+      - app_network
+
+  service4:
+    build: ./Noti-Service
+    volumes:
+      - ./Noti-Service:/app
+      - /app/node_modules
+    ports:
+      - "5001:5001"
+    env_file:
+      - ./Noti-Service/.env
+    environment:
+      FLIGHT_SERVICE_API_URL: http://service2:3000
+      BOOKING_SERVICE_API_URL: http://service1:4000
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mysql:
+        condition: service_started
+    networks:
+      - app_network
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: secret
+      MYSQL_DATABASE: myapp
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - app_network
+
+  service2:
+    build: ./flights
+    volumes:
+      - ./flights:/app
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./flights/.env
+    depends_on:
+      - mysql
+    networks:
+      - app_network
+
+  service3:
+    build: ./API-Gateway
+    volumes:
+      - ./API-Gateway:/app
+      - /app/node_modules
+    ports:
+      - "5000:5000"
+    env_file:
+      - ./API-Gateway/.env
+    environment:
+      FLIGHT_SERVICE_API_URL: http://service2:3000
+      BOOKING_SERVICE_API_URL: http://service1:4000
+      NOTI_SERVICE_API_URL: http://service4:5001
+    depends_on:
+      - mysql
+    networks:
+      - app_network
+
+volumes:
+  rabbitmq_data:
+  mysql_data:

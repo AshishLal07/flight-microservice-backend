@@ -1,0 +1,7 @@
+*.pyc
+*.pyo
+*.pyd
+*.git
+*.DS_Store
+*.env
+venv
